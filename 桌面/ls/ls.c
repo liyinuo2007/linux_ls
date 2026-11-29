@@ -11,26 +11,25 @@
 #include <limits.h>       
 #include <sys/sysmacros.h> 
 
-// 半年大约是多少秒。ls 用它判断一个文件是不是“老文件”
-#define SIX_MONTHS (31556952 / 2)  
-enum sort_key { SORT_NAME, SORT_TIME };  // SORT_NAME 是默认，SORT_TIME 对应 -t
 
-// 所有命令行开关都放在这个结构体里，函数之间只传一个指针
-struct ls_options {  // 命令行选项集合开始
-    int all;          // -a：显示隐藏文件
-    int inode;        // -i：显示 inode 号
-    int long_fmt;     // -l：显示详细信息
-    int blocks;       // -s：显示占用块数
-    int recursive;    // -R：递归列出子目录
-    int reverse;      // -r：反向排序
-    enum sort_key sort; // -t：按时间排序；默认按名字
+#define SIX_MONTHS (31556952 / 2)  
+enum sort_key { SORT_NAME, SORT_TIME };  // SORT_TIME 对应 -t
+
+struct ls_options {  
+    int all;          // -a
+    int inode;        // -i
+    int long_fmt;     // -l
+    int blocks;       // -s
+    int recursive;    // -R
+    int reverse;      // -r
+    enum sort_key sort; // -t
 };  
+
 struct file_info { 
-    char *name;       // 命令行上的路径
-    struct stat st;   // stat 拿到的详细信息
+    char *name;       
+    struct stat st;   
 }; 
 
-// 命令行操作数的收集
 struct operand_list { 
     struct file_info *items; // 存所有操作数的数组，调用方负责 free
     int count;               // 成功 lstat 的条数
@@ -38,41 +37,38 @@ struct operand_list {
     int errors;              // lstat 失败的个数
 };  
 
-// 把用户ID变成用户名。查不到就显示数字
-static void uid_to_name(uid_t uid, char *buf, size_t size) {  // 输入用户ID，结果写进 buf
-    struct passwd *pw = getpwuid(uid);   // 去系统用户表里查
-    if (pw != NULL)  // 查到了这个用户
-        snprintf(buf, size, "%s", pw->pw_name); // 查到了，复制用户名
-    else  // 用户表里没有这个ID
-        snprintf(buf, size, "%u", (unsigned)uid); // 查不到，显示数字
-}  // uid_to_name 结束
-
-// 把组ID变成组名。查不到就显示数字
-static void gid_to_name(gid_t gid, char *buf, size_t size) {  // 输入组ID，结果写进 buf
-    struct group *gr = getgrgid(gid);    // 去系统组表里查
-    if (gr != NULL)  // 查到了这个组
-        snprintf(buf, size, "%s", gr->gr_name); // 查到了，复制组名
-    else  // 组表里没有这个ID
-        snprintf(buf, size, "%u", (unsigned)gid); // 查不到，显示数字
-} 
-
-// 把“文件大小”变成字符串
-// 普通文件显示字节数；设备文件显示“主设备号, 次设备号”
-static void size_to_str(const struct stat *st, char *buf, size_t size) {  // st 是文件信息，结果写进 buf
-    if (S_ISCHR(st->st_mode) || S_ISBLK(st->st_mode))  // 字符设备或块设备
-        snprintf(buf, size, "%u, %u", major(st->st_rdev), minor(st->st_rdev));  // 设备号格式
-    else  // 其他类型的文件
-        snprintf(buf, size, "%ld", (long)st->st_size);  // 普通文件显示字节数
+static void uid_to_name(uid_t uid, char *buf, size_t size) {  
+    struct passwd *pw = getpwuid(uid);   
+    if (pw != NULL) 
+        snprintf(buf, size, "%s", pw->pw_name); 
+    else 
+        snprintf(buf, size, "%u", (unsigned)uid); 
 }  
 
-// 每一列要占多宽
-struct col_widths {  // 存放六列的最大宽度
-    int inode;   // inode 列宽度
-    int blocks;  // 块数列宽度
-    int nlink;   // 硬链接数列宽度
-    int owner;   // 用户名列宽度
-    int group;   // 组名列宽度
-    int size;    // 大小列宽度
+
+static void gid_to_name(gid_t gid, char *buf, size_t size) {  
+    struct group *gr = getgrgid(gid);    
+    if (gr != NULL)  
+        snprintf(buf, size, "%s", gr->gr_name); 
+    else  
+        snprintf(buf, size, "%u", (unsigned)gid);
+} 
+
+
+static void size_to_str(const struct stat *st, char *buf, size_t size) { 
+    if (S_ISCHR(st->st_mode) || S_ISBLK(st->st_mode))  
+        snprintf(buf, size, "%u, %u", major(st->st_rdev), minor(st->st_rdev));  
+    else  
+        snprintf(buf, size, "%ld", (long)st->st_size);  
+}  
+
+struct col_widths {  
+    int inode;   
+    int blocks;  
+    int nlink;   
+    int owner;   
+    int group;   
+    int size;    
 }; 
 
 // 遍历所有条目，算出每一列的最大宽度
@@ -234,12 +230,12 @@ void do_print(struct file_info *files, int count, const struct ls_options *opt,
                 strftime(time_buf, sizeof time_buf, "%b %e %H:%M", tm_info);  
             // 按列宽打印
             printf("%s %*lu %-*s %-*s %*s %s ", 
-                   mode_buf,  
-                   w.nlink, (unsigned long)st->st_nlink,  
-                   w.owner, owner,  
-                   w.group, group,  
-                   w.size, size_buf, 
-                   time_buf);  
+                    mode_buf,  
+                    w.nlink, (unsigned long)st->st_nlink,  
+                    w.owner, owner,  
+                    w.group, group,  
+                    w.size, size_buf, 
+                    time_buf);  
         }  
         const char *color = use_color ? color_for_mode(st->st_mode) : "";  // 取颜色或空串
         if (color[0] != '\0')  // 有颜色
@@ -276,7 +272,7 @@ void do_print(struct file_info *files, int count, const struct ls_options *opt,
 
 // 列出 path 这个目录里的内容
 int list_dir(const char *path, int depth, const struct ls_options *opt, 
-             int show_header, int blank_before) {
+                int show_header, int blank_before) {
     DIR *dp = opendir(path);
     if (dp == NULL) {
         fprintf(stderr, "%s: cannot open directory '%s': %s\n", 
@@ -344,9 +340,9 @@ int list_dir(const char *path, int depth, const struct ls_options *opt,
     do_print(files, count, opt, path); 
     for (int i = 0; i < count; i++) {
         if (opt->recursive) {
-            if (S_ISDIR(files[i].st.st_mode) &&  
-                (strcmp(files[i].name, ".") != 0) &&  
-                (strcmp(files[i].name, "..") != 0)) {
+            if (S_ISDIR(files[i].st.st_mode) 
+                &&(strcmp(files[i].name, ".") != 0) 
+                &&(strcmp(files[i].name, "..") != 0)) {
                 char full_path[PATH_MAX];  
                 snprintf(full_path, sizeof(full_path), "%s/%s", path, files[i].name);  
                 int rc = list_dir(full_path, depth + 1, opt, 1, 1);  
@@ -377,13 +373,14 @@ static struct operand_list build_operand_list(char **argv, int argc, int optind,
             continue; 
         }  
         int list_contents = S_ISDIR(st_entry.st_mode);  
-        if (!list_contents && S_ISLNK(st_entry.st_mode) && !opt->long_fmt) {
+        if (!list_contents 
+            && S_ISLNK(st_entry.st_mode) 
+            && !opt->long_fmt) {
             if (stat(path, &st_target) == 0 && S_ISDIR(st_target.st_mode))  
                 list_contents = 1;  
         }  
         list.items[list.count].name = (char *)path; 
-        list.items[list.count].st =  
-            (list_contents && S_ISLNK(st_entry.st_mode)) ? st_target : st_entry;  
+        list.items[list.count].st = (list_contents && S_ISLNK(st_entry.st_mode)) ? st_target : st_entry;  
         list.count++;  
     } 
     return list;  
