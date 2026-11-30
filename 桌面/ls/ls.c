@@ -10,6 +10,7 @@
 #include <grp.h>          
 #include <limits.h>       
 #include <sys/sysmacros.h> 
+#include <getopt.h>          // getopt_long：支持 --color=always 这类长选项
 
 
 #define SIX_MONTHS (31556952 / 2)  
@@ -23,6 +24,7 @@ struct ls_options {
     int recursive;    // -R
     int reverse;      // -r
     enum sort_key sort; // -t
+    int color;          // --color：0=auto（默认），1=always，2=never
 };  
 
 struct file_info { 
@@ -188,7 +190,14 @@ void do_print(struct file_info *files, int count, const struct ls_options *opt,
               const char *base) {
     struct col_widths w = compute_widths(files, count, opt); 
     time_t now = time(NULL); 
-    int use_color = isatty(STDOUT_FILENO);  // 1=终端，可以上色；0=管道/文件
+    // 颜色策略：always 强制上色，never 强制不上色，auto 只在终端上色
+    int use_color;
+    if (opt->color == 1)
+        use_color = 1;
+    else if (opt->color == 2)
+        use_color = 0;
+    else
+        use_color = isatty(STDOUT_FILENO);
     for (int i = 0; i < count; i++) {
         struct stat *st = &files[i].st;  
         if (opt->inode) {
@@ -252,7 +261,6 @@ void do_print(struct file_info *files, int count, const struct ls_options *opt,
     } 
 }  
 
-// 列出 path 这个目录里的内容
 int list_dir(const char *path, int depth, const struct ls_options *opt, 
                 int show_header, int blank_before) {
     DIR *dp = opendir(path);
@@ -305,11 +313,10 @@ int list_dir(const char *path, int depth, const struct ls_options *opt,
         count++;  
     }  
     closedir(dp); 
-    // 排序
     if (opt->sort == SORT_TIME) 
-        qsort(files, count, sizeof(struct file_info), compare_mtime);  // 时间比较函数
-    else  // 按名字排序
-        qsort(files, count, sizeof(struct file_info), compare_name);  // 名字比较函数
+        qsort(files, count, sizeof(struct file_info), compare_mtime);  
+    else  
+        qsort(files, count, sizeof(struct file_info), compare_name); 
     if (opt->reverse)  
         reverse_files(files, count); 
     if (opt->blocks || opt->long_fmt) {
@@ -370,7 +377,11 @@ static struct operand_list build_operand_list(char **argv, int argc, int optind,
 int main(int argc, char *argv[]) {
     struct ls_options opt = {0}; 
     int c; 
-    while ((c = getopt(argc, argv, "ailRrst")) != -1) {
+    static struct option long_options[] = {
+        {"color", optional_argument, NULL, 1000},  // --color[=always|never|auto]
+        {NULL, 0, NULL, 0}
+    };
+    while ((c = getopt_long(argc, argv, "ailRrst", long_options, NULL)) != -1) {
         switch (c) {
             case 'a': opt.all = 1; break;          // -a
             case 'i': opt.inode = 1; break;        // -i
@@ -379,6 +390,18 @@ int main(int argc, char *argv[]) {
             case 'r': opt.reverse = 1; break;      // -r
             case 's': opt.blocks = 1; break;       // -s
             case 't': opt.sort = SORT_TIME; break; // -t
+            case 1000:  // --color
+                if (optarg == NULL || strcmp(optarg, "always") == 0)
+                    opt.color = 1;
+                else if (strcmp(optarg, "never") == 0)
+                    opt.color = 2;
+                else if (strcmp(optarg, "auto") == 0)
+                    opt.color = 0;
+                else {
+                    fprintf(stderr, "ls: invalid argument '%s' for '--color'\n", optarg);
+                    return 2;
+                }
+                break;
             default: 
                 return 2; 
         }  
