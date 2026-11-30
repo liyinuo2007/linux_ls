@@ -71,141 +71,126 @@ struct col_widths {
     int size;    
 }; 
 
-// 遍历所有条目，算出每一列的最大宽度
-static struct col_widths compute_widths(const struct file_info *files, int count,  // 条目数组和条目数
-                                        const struct ls_options *opt) {  // 命令行选项
+
+static struct col_widths compute_widths(const struct file_info *files, int count,  
+                                        const struct ls_options *opt) {  
     struct col_widths w = {0};   
-    char buf[256];               // 临时存放格式化后的文字
+    char buf[256];               
     for (int i = 0; i < count; i++) {
-        const struct stat *st = &files[i].st;  // 指向当前条目的 stat
+        const struct stat *st = &files[i].st; 
         int n; // snprintf 的返回值，正好就是字符串长度
         if (opt->inode) {
-            n = snprintf(buf, sizeof buf, "%lu", (unsigned long)st->st_ino);  // 格式化 inode
-            if (n > w.inode) w.inode = n; // 记录最大宽度
+            n = snprintf(buf, sizeof buf, "%lu", (unsigned long)st->st_ino);  
+            if (n > w.inode) w.inode = n; 
         }  
         if (opt->blocks) {
-            n = snprintf(buf, sizeof buf, "%lu",  // 格式化块数
-                         (unsigned long)((st->st_blocks + 1) / 2));  // 512B 单位换算成 1K
-            if (n > w.blocks) w.blocks = n;  // 记录最大宽度
+            n = snprintf(buf, sizeof buf, "%lu",  (unsigned long)((st->st_blocks + 1) / 2));  
+            if (n > w.blocks) w.blocks = n;  
         }  
-        n = snprintf(buf, sizeof buf, "%lu", (unsigned long)st->st_nlink);  // 格式化硬链接数
-        if (n > w.nlink) w.nlink = n; // 硬链接数最大几位
-        uid_to_name(st->st_uid, buf, sizeof buf);  // 查用户名
-        n = (int)strlen(buf);  // 用户名长度
-        if (n > w.owner) w.owner = n; // 用户名最长几个字符
-        gid_to_name(st->st_gid, buf, sizeof buf);  // 查组名
-        n = (int)strlen(buf);  // 组名长度
-        if (n > w.group) w.group = n; // 组名最长几个字符
-        size_to_str(st, buf, sizeof buf);  // 格式化大小
-        n = (int)strlen(buf);  // 大小字符串长度
-        if (n > w.size) w.size = n;   // 大小最长几个字符
+        n = snprintf(buf, sizeof buf, "%lu", (unsigned long)st->st_nlink); 
+        if (n > w.nlink) w.nlink = n; 
+        uid_to_name(st->st_uid, buf, sizeof buf);  
+        n = (int)strlen(buf); 
+        if (n > w.owner) w.owner = n; 
+        gid_to_name(st->st_gid, buf, sizeof buf);  
+        n = (int)strlen(buf);  
+        if (n > w.group) w.group = n; 
+        size_to_str(st, buf, sizeof buf);  
+        n = (int)strlen(buf);  
+        if (n > w.size) w.size = n;  
     }  
     return w; 
 }  
 
-// 把权限位变成 "drwxr-xr-x" 这样的字符串
 void mode_to_str(mode_t mode, char *buf) {  // 输入 st_mode，输出 11 字节字符串
-    // 第 0 位：文件类型
-    if (S_ISDIR(mode))  // 是目录吗
-        buf[0] = 'd';            // 目录
-    else if (S_ISLNK(mode))  // 是符号链接吗
-        buf[0] = 'l';            // 符号链接
-    else if (S_ISCHR(mode))  // 是字符设备吗
-        buf[0] = 'c';            // 字符设备
-    else if (S_ISBLK(mode))  // 是块设备吗
-        buf[0] = 'b';            // 块设备
-    else if (S_ISFIFO(mode))  // 是管道文件吗
-        buf[0] = 'p';            // 管道文件
-    else if (S_ISSOCK(mode))  // 是 socket 文件吗
-        buf[0] = 's';            // socket 文件
+    if (S_ISDIR(mode))  // 目录
+        buf[0] = 'd';            
+    else if (S_ISLNK(mode))  // 符号链接
+        buf[0] = 'l';            
+    else if (S_ISCHR(mode))  // 字符设备
+        buf[0] = 'c';           
+    else if (S_ISBLK(mode))  // 块设备
+        buf[0] = 'b';          
+    else if (S_ISFIFO(mode))  // 管道文件
+        buf[0] = 'p';          
+    else if (S_ISSOCK(mode))  // socket 文件
+        buf[0] = 's';         
     else  
-        buf[0] = '-';            // 普通文件
-    // 第 1~9 位：用户、组、其他人的 rwx
-    const char *perms = "rwxrwxrwx";  // 九种权限对应的字母
-    for (int i = 0; i < 9; i++) {  // 逐个权限位处理
+        buf[0] = '-';           
+    const char *perms = "rwxrwxrwx";  
+    for (int i = 0; i < 9; i++) { 
         if (mode & (1 << (8 - i))) // 这一位是 1，说明有这个权限
-            buf[1 + i] = perms[i];  // 填对应的字母
-        else  // 这一位是 0
-            buf[1 + i] = '-';      // 没有这个权限
+            buf[1 + i] = perms[i];  
+        else  
+            buf[1 + i] = '-';     
     } 
-    // 有执行位显示小写 s/t，没有执行位显示大写 S/T
-    if (mode & S_ISUID)  // setuid 位
-        buf[3] = (mode & S_IXUSR) ? 's' : 'S';  // 属主执行位为 1 用小写 s
-    if (mode & S_ISGID)  // setgid 位
-        buf[6] = (mode & S_IXGRP) ? 's' : 'S';  // 组执行位为 1 用小写 s
-    if (mode & S_ISVTX)  // sticky 位
-        buf[9] = (mode & S_IXOTH) ? 't' : 'T';  // 其他人执行位为 1 用小写 t
-    buf[10] = '\0'; // 字符串结尾
+    // 有执行位显示小写 ，没有执行位显示大写 
+    if (mode & S_ISUID)  
+        buf[3] = (mode & S_IXUSR) ? 's' : 'S';  
+    if (mode & S_ISGID)   
+        buf[6] = (mode & S_IXGRP) ? 's' : 'S';  
+    if (mode & S_ISVTX)  
+        buf[9] = (mode & S_IXOTH) ? 't' : 'T';  
+    buf[10] = '\0'; 
 } 
 
 // ==== 颜色（ANSI 转义序列） ====
-//
 // 终端颜色用 ANSI 转义序列表示，格式是：ESC [ 参数 m
 // ESC 写成 \033（八进制），参数用分号分隔：
 //   01 表示加粗，34 表示蓝色，36 表示青色，32 表示绿色，31 表示红色……
 #define COLOR_RESET "\033[0m"  // 复位码
 
-// 按文件类型返回对应的颜色转义序列
-// 普通文件返回空串 ""，表示不需要上色
-static const char *color_for_mode(mode_t mode) {  // 输入 st_mode，返回颜色字符串
-    if (S_ISDIR(mode))  // 是目录吗
+static const char *color_for_mode(mode_t mode) {  
+    if (S_ISDIR(mode))  
         return "\033[01;34m";              // 目录：亮蓝
-    if (S_ISLNK(mode))  // 是符号链接吗
+    if (S_ISLNK(mode))  
         return "\033[01;36m";              // 符号链接：亮青
-    if (S_ISFIFO(mode))  // 是命名管道吗
+    if (S_ISFIFO(mode))  
         return "\033[33m";                 // 命名管道：黄
-    if (S_ISSOCK(mode))  // 是套接字吗
+    if (S_ISSOCK(mode))  
         return "\033[01;35m";              // 套接字：红
-    if (S_ISBLK(mode) || S_ISCHR(mode))  // 是块设备或字符设备吗
+    if (S_ISBLK(mode) || S_ISCHR(mode)) 
         return "\033[01;33m";              // 设备文件：黄
-    if (S_ISREG(mode) && (mode & 0111))  // 是普通文件且有执行位吗
+    if (S_ISREG(mode) && (mode & 0111))  
         return "\033[01;32m";              // 可执行文件：绿
     return "";                             // 普通文件：默认颜色
 }  
 
-// 按名字排序（正序）
-int compare_name(const void *a, const void *b) {  // 
+int compare_name(const void *a, const void *b) {  
     struct file_info *filesA = (struct file_info *)a; 
     struct file_info *filesB = (struct file_info *)b;  
-    return strcmp(filesA->name, filesB->name); // 名字小的排前面
+    return strcmp(filesA->name, filesB->name); 
 } 
 
-// 按修改时间排序：新的在前，旧的在后
 int compare_mtime(const void *a, const void *b) {
     struct file_info *filesA = (struct file_info *)a;  
     struct file_info *filesB = (struct file_info *)b; 
-    // 先比秒，再比纳秒
-    if (filesA->st.st_mtim.tv_sec < filesB->st.st_mtim.tv_sec)  // A 更小
-        return 1;  // A 更旧，A 往后放
-    if (filesA->st.st_mtim.tv_sec > filesB->st.st_mtim.tv_sec)  // A 更大
-        return -1; // A 更新，A 往前放
-    if (filesA->st.st_mtim.tv_nsec < filesB->st.st_mtim.tv_nsec)  // 秒相同，比纳秒
-        return 1;  // A 更旧，往后放
-    if (filesA->st.st_mtim.tv_nsec > filesB->st.st_mtim.tv_nsec)  // A 更大
-        return -1; // A 更新，往前放
+    if (filesA->st.st_mtim.tv_sec < filesB->st.st_mtim.tv_sec) 
+        return 1; 
+    if (filesA->st.st_mtim.tv_sec > filesB->st.st_mtim.tv_sec)
+        return -1; 
+    if (filesA->st.st_mtim.tv_nsec < filesB->st.st_mtim.tv_nsec)  
+        return 1;  
+    if (filesA->st.st_mtim.tv_nsec > filesB->st.st_mtim.tv_nsec)
+        return -1; 
     return 0; 
 }  
 
-// 把整个数组倒过来
-// -r 是“排好序之后整体倒过来”，
 static void reverse_files(struct file_info *files, int count) {
-    for (int i = 0; i < count / 2; i++) {  // 只需交换前一半
+    for (int i = 0; i < count / 2; i++) {  
         struct file_info temp = files[i];  
         files[i] = files[count - 1 - i];  
         files[count - 1 - i] = temp; 
     } 
 }  
 
-// 打印文件信息
-// base 是“这些条目所在的目录路径”。目录里的条目需要它来拼完整路径；
 void do_print(struct file_info *files, int count, const struct ls_options *opt,  
               const char *base) {
-    struct col_widths w = compute_widths(files, count, opt); // 先量列宽
-    time_t now = time(NULL); // 当前时间只取一次，所有文件共用
-    // isatty 判断标准输出是不是终端：
+    struct col_widths w = compute_widths(files, count, opt); 
+    time_t now = time(NULL); 
     int use_color = isatty(STDOUT_FILENO);  // 1=终端，可以上色；0=管道/文件
     for (int i = 0; i < count; i++) {
-        struct stat *st = &files[i].st;  // 指向当前条目的 stat
+        struct stat *st = &files[i].st;  
         if (opt->inode) {
             printf("%*lu ", w.inode, (unsigned long)st->st_ino); 
         }  
@@ -214,21 +199,18 @@ void do_print(struct file_info *files, int count, const struct ls_options *opt,
                 (unsigned long)((st->st_blocks + 1) / 2)); 
         } 
         if (opt->long_fmt) {
-            char mode_buf[11];                 // 权限字符串
-            mode_to_str(st->st_mode, mode_buf);  // 把 st_mode 转成 drwxr-xr-x
-            // 下面三个缓冲区分别存用户名、组名、大小
+            char mode_buf[11];                
+            mode_to_str(st->st_mode, mode_buf);  
             char owner[256], group[256], size_buf[256]; 
             uid_to_name(st->st_uid, owner, sizeof owner);   
             gid_to_name(st->st_gid, group, sizeof group);  
             size_to_str(st, size_buf, sizeof size_buf);     
-            // 时间
             char time_buf[64];  
             struct tm *tm_info = localtime(&st->st_mtime);  
             if (st->st_mtime > now + 3600 || now - st->st_mtime > SIX_MONTHS)  
                 strftime(time_buf, sizeof time_buf, "%b %e  %Y", tm_info);  
             else  
                 strftime(time_buf, sizeof time_buf, "%b %e %H:%M", tm_info);  
-            // 按列宽打印
             printf("%s %*lu %-*s %-*s %*s %s ", 
                     mode_buf,  
                     w.nlink, (unsigned long)st->st_nlink,  
@@ -237,8 +219,8 @@ void do_print(struct file_info *files, int count, const struct ls_options *opt,
                     w.size, size_buf, 
                     time_buf);  
         }  
-        const char *color = use_color ? color_for_mode(st->st_mode) : "";  // 取颜色或空串
-        if (color[0] != '\0')  // 有颜色
+        const char *color = use_color ? color_for_mode(st->st_mode) : ""; 
+        if (color[0] != '\0') 
             printf("%s%s%s", color, files[i].name, COLOR_RESET);
         else  
             printf("%s", files[i].name);  
