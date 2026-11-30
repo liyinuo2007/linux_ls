@@ -10,7 +10,7 @@
 #include <grp.h>          
 #include <limits.h>       
 #include <sys/sysmacros.h> 
-#include <getopt.h>          // getopt_long：支持 --color=always 这类长选项
+#include <getopt.h>          
 
 
 #define SIX_MONTHS (31556952 / 2)  
@@ -24,7 +24,7 @@ struct ls_options {
     int recursive;    // -R
     int reverse;      // -r
     enum sort_key sort; // -t
-    int color;          // --color：0=auto（默认），1=always，2=never
+    int color;          
 };  
 
 struct file_info { 
@@ -33,10 +33,10 @@ struct file_info {
 }; 
 
 struct operand_list { 
-    struct file_info *items; // 存所有操作数的数组，调用方负责 free
-    int count;               // 成功 lstat 的条数
-    int total;               // 命令行上一共给了几个操作数
-    int errors;              // lstat 失败的个数
+    struct file_info *items; 
+    int count;              
+    int total;             
+    int errors;              
 };  
 
 static void uid_to_name(uid_t uid, char *buf, size_t size) {  
@@ -104,7 +104,7 @@ static struct col_widths compute_widths(const struct file_info *files, int count
     return w; 
 }  
 
-void mode_to_str(mode_t mode, char *buf) {  // 输入 st_mode，输出 11 字节字符串
+void mode_to_str(mode_t mode, char *buf) {  
     if (S_ISDIR(mode))  // 目录
         buf[0] = 'd';            
     else if (S_ISLNK(mode))  // 符号链接
@@ -139,7 +139,6 @@ void mode_to_str(mode_t mode, char *buf) {  // 输入 st_mode，输出 11 字节
 // ==== 颜色（ANSI 转义序列） ====
 // 终端颜色用 ANSI 转义序列表示，格式是：ESC [ 参数 m
 // ESC 写成 \033（八进制），参数用分号分隔：
-//   01 表示加粗，34 表示蓝色，36 表示青色，32 表示绿色，31 表示红色……
 #define COLOR_RESET "\033[0m"  // 复位码
 
 static const char *color_for_mode(mode_t mode) {  
@@ -190,7 +189,6 @@ void do_print(struct file_info *files, int count, const struct ls_options *opt,
               const char *base) {
     struct col_widths w = compute_widths(files, count, opt); 
     time_t now = time(NULL); 
-    // 颜色策略：always 强制上色，never 强制不上色，auto 只在终端上色
     int use_color;
     if (opt->color == 1)
         use_color = 1;
@@ -378,7 +376,7 @@ int main(int argc, char *argv[]) {
     struct ls_options opt = {0}; 
     int c; 
     static struct option long_options[] = {
-        {"color", optional_argument, NULL, 1000},  // --color[=always|never|auto]
+        {"color", optional_argument, NULL, 1000},  
         {NULL, 0, NULL, 0}
     };
     while ((c = getopt_long(argc, argv, "ailRrst", long_options, NULL)) != -1) {
